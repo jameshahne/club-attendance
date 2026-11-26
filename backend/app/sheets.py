@@ -473,7 +473,7 @@ def hours_summary() -> dict:
 
         people.append({
             "name": m["name"],
-            "hours": round(leaders.get(key, 0.0), 1),
+            "hours": round(leaders.get(m["name"].split()[0].lower(), 0.0), 1),
             "days": len(days.get(key, ())) + pd
         })
 
