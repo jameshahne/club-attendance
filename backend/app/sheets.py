@@ -417,37 +417,72 @@ def past_hours() -> dict[str, tuple[float, int]]:
 
     return _cached("past_hours", 60, load)
 
+def hour_leaders() -> dict[str, float]:
+    def load():
+        rows = book().worksheet("Hour Leaders").get_all_values()
+        if not rows:
+            return {}
 
+        header = [c.strip().lower() for c in rows[0]]
+        ni = header.index("name")
+        hi = header.index("total hours")
+
+        out = {}
+        for r in rows[1:]:
+            r = r + [""] * (len(header) - len(r))
+            name = r[ni].strip().lower()
+            hours = _number(r[hi])
+
+            if name and hours is not None:
+                out[name] = hours
+
+        return out
+
+    return _cached("hour_leaders", 60, load)
 def hours_summary() -> dict:
-    """Hours and days attended per member (past sheet hours + the log), plus the advisors' names."""
+    """Hours from Hour Leaders + attendance days from the log."""
     with _lock:
-        totals: dict[str, float] = {}
         days: dict[str, set[str]] = {}
+
         for r in _rows()[1:]:
             r = r + [""] * (N - len(r))
             key = r[1].strip().lower()
+
             if not key or not r[3]:
                 continue
-            h = _number(r[4])
-            if h is None:
-                continue
-            totals[key] = totals.get(key, 0.0) + h
+
             days.setdefault(key, set()).add(r[0])
+
+    leaders = hour_leaders()
     past = past_hours()
+
     seen, people, advisors = set(), [], []
+
     for m in members():
         key = m["name"].lower()
+
         if key in seen:
             continue
         seen.add(key)
+
         if m["advisor"]:
             advisors.append(m["name"])
             continue
-        ph, pd = past.get(key, (0.0, 0))
-        people.append({"name": m["name"], "hours": round(totals.get(key, 0.0) + ph, 1),
-                       "days": len(days.get(key, ())) + pd})
+
+        _, pd = past.get(key, (0.0, 0))
+
+        people.append({
+            "name": m["name"],
+            "hours": round(leaders.get(key, 0.0), 1),
+            "days": len(days.get(key, ())) + pd
+        })
+
     people.sort(key=lambda p: (-p["hours"], p["name"].lower()))
-    return {"people": people, "advisors": sorted(advisors, key=str.lower)}
+
+    return {
+        "people": people,
+        "advisors": sorted(advisors, key=str.lower)
+    }
 
 
 def close_all_open() -> int:
